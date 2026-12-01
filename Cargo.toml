@@ -8,7 +8,7 @@ publish = false
 csv = "1.4.0"
 flate2 = "1.1.11"
 humantime = "2.4.0"
-jsonschema = { version = "0.61.2", default-features = false, features = ["idna"] }
+jsonschema = { version = "0.63.2", default-features = false, features = ["idna"] }
 md-5 = "0.11.0"
 rayon = "1.12.0"
 regex = "1.13.2"
