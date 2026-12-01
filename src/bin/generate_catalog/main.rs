@@ -326,9 +326,9 @@ fn listed<'a>(
     variants: &BTreeMap<String, Vec<String>>,
     aliases: &BTreeMap<String, String>,
 ) -> (Vec<Value>, Vec<&'a Map<String, Value>>) {
-    let markets: BTreeMap<&str, &Value> = rows
+    let by_id: BTreeMap<&str, &Value> = rows
         .iter()
-        .map(|row| (row["id"].as_str().unwrap(), &row["markets"]))
+        .map(|row| (row["id"].as_str().unwrap(), row))
         .collect();
     let variant_ids: BTreeSet<&str> = variants.values().flatten().map(String::as_str).collect();
     rows.iter()
@@ -339,7 +339,15 @@ fn listed<'a>(
                 .get(row["id"].as_str().unwrap())
                 .into_iter()
                 .flatten()
-                .map(|id| json!({"id": id, "markets": markets[aliases.get(id).unwrap_or(id).as_str()]}))
+                .map(|id| {
+                    let variant = by_id[aliases.get(id).unwrap_or(id).as_str()];
+                    json!({
+                        "id": id,
+                        "markets": variant["markets"],
+                        "msrp_cents": variant["msrp_cents"],
+                        "msrp_currency": variant["msrp_currency"],
+                    })
+                })
                 .collect();
             let mut row = row.clone();
             row["variants"] = json!(listed);
@@ -647,10 +655,10 @@ mod tests {
     }
 
     #[test]
-    fn listed_puts_a_market_variant_and_its_aliases_on_its_base() {
+    fn listed_puts_a_market_variant_and_its_aliases_on_its_base_with_their_price() {
         let rows = [
             json!({"id": "a", "markets": ["US"]}),
-            json!({"id": "a_eu", "markets": ["EU"]}),
+            json!({"id": "a_eu", "markets": ["EU"], "msrp_cents": 900, "msrp_currency": "EUR"}),
             json!({"id": "b", "markets": ["US"]}),
         ];
         let comparisons: Vec<Map<String, Value>> = ["a", "a_eu", "b"]
@@ -666,7 +674,10 @@ mod tests {
         assert_eq!(
             listed,
             [
-                json!({"id": "a", "markets": ["US"], "variants": [{"id": "a_eu", "markets": ["EU"]}, {"id": "a_ch", "markets": ["EU"]}]}),
+                json!({"id": "a", "markets": ["US"], "variants": [
+                    {"id": "a_eu", "markets": ["EU"], "msrp_cents": 900, "msrp_currency": "EUR"},
+                    {"id": "a_ch", "markets": ["EU"], "msrp_cents": 900, "msrp_currency": "EUR"},
+                ]}),
                 json!({"id": "b", "markets": ["US"], "variants": []}),
             ]
         );
