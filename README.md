@@ -71,7 +71,7 @@ Each push to Bike Book's `main` calls [`start_publish.yml`](.github/workflows/st
 4. Uploads each schema to the stock photos bucket at its `$id`, unless that version is already there.
 5. Uploads the new files, then the manifests, then deletes expired files. Nothing uploads unless every earlier step passed.
 6. Purges the manifests from Cloudflare's cache, and fails if the edge still serves an old one a minute later. Content-named files are cached for good and manifests for an hour, and a file outlives its last manifest by a day, so a stale manifest never names a missing file.
-7. Tells Bike Index the catalog is published, so it reads the new manifest now rather than when its 5-minute copy expires. A failure here doesn't fail the publish.
+7. Tells Bike Index the catalog is published, so it reads the new manifest now. A failure here doesn't fail the publish.
 
 **The R2 keys stay here.** A workflow Bike Book calls runs with Bike Book's secrets, so the keys live in this repository's `catalog` environment, which only `main` can use, and only the download and upload steps get them. Bike Book holds a token that can start the publish, since a run's `GITHUB_TOKEN` only works on its own repository.
 
