@@ -108,3 +108,11 @@ jobs:
           done
           echo "::error::Cloudflare still serves an old $manifest a minute after the purge"
           exit 1
+      # Bike Index keeps a manifest for 5 minutes; this has it read the new one now
+      - name: Tell Bike Index the catalog is published
+        continue-on-error: true
+        env:
+          TOKEN: ${{ secrets.BIKE_INDEX_PUBLISHED_TOKEN }}
+        run: |
+          curl -sS --fail-with-body --retry 3 --retry-all-errors --max-time 30 \
+            -X POST -H "Authorization: Bearer $TOKEN" https://bikeindex.org/bikebook/published

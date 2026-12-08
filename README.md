@@ -71,6 +71,7 @@ Each push to Bike Book's `main` calls [`start_publish.yml`](.github/workflows/st
 4. Uploads each schema to the stock photos bucket at its `$id`, unless that version is already there.
 5. Uploads the new files, then the manifests, then deletes expired files. Nothing uploads unless every earlier step passed.
 6. Purges the manifests from Cloudflare's cache, and fails if the edge still serves an old one a minute later. Content-named files are cached for good and manifests for an hour, and a file outlives its last manifest by a day, so a stale manifest never names a missing file.
+7. Tells Bike Index the catalog is published, so it reads the new manifest now. A failure here doesn't fail the publish.
 
 **The R2 keys stay here.** A workflow Bike Book calls runs with Bike Book's secrets, so the keys live in this repository's `catalog` environment, which only `main` can use, and only the download and upload steps get them. Bike Book holds a token that can start the publish, since a run's `GITHUB_TOKEN` only works on its own repository.
 
@@ -82,6 +83,7 @@ Each push to Bike Book's `main` calls [`start_publish.yml`](.github/workflows/st
   - Variable `R2_ENDPOINT` (`https://<account id>.r2.cloudflarestorage.com`). The buckets are `bikebook-catalog` and `bikebook` unless `R2_CATALOG_BUCKET` or `R2_STOCK_PHOTOS_BUCKET` name others.
   - Secret `CLOUDFLARE_PURGE_TOKEN`: a Cloudflare token with Zone > Cache Purge on `bikeindex.org` only.
   - Variable `CLOUDFLARE_ZONE_ID`: that zone's ID.
+  - Secret `BIKE_INDEX_PUBLISHED_TOKEN`: the token Bike Index's `/bikebook/published` accepts.
 - **In Cloudflare:** a Cache Rule making the catalog eligible for cache, with edge and browser TTL from the origin's `Cache-Control`, and no-store for 404s, so a deleted file's cached 404 can't outlast a publish that restores it:
 
   ```
