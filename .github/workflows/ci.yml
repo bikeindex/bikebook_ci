@@ -10,8 +10,36 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  lint:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: bikeindex/bikebook_ci
+      - name: Install the pinned toolchain
+        run: |
+          version=$(awk '$1 == "rust" { print $2 }' .tool-versions)
+          rustup toolchain install "$version" --profile minimal --component rustfmt,clippy
+          rustup default "$version"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+
+  tests:
+    name: tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # A test that loads the whole catalog holds gigabytes, the schema viewer's twice that: more than two of them run
+        # a runner out of memory
+        include:
+          - name: schemas and key order
+            filter: binary_id(bikebook_data_checks::schemas) | binary_id(bikebook_data_checks::key_order)
+          - name: catalog and images
+            filter: binary_id(bikebook_data_checks::catalog) | binary_id(bikebook_data_checks::images)
+          - name: the rest
+            filter: not (binary_id(bikebook_data_checks::schemas) | binary_id(bikebook_data_checks::key_order) | binary_id(bikebook_data_checks::catalog) | binary_id(bikebook_data_checks::images))
     env:
       BIKEBOOK_DATA: ${{ github.workspace }}/bikebook
     steps:
@@ -32,21 +60,31 @@ jobs:
       - name: Install the pinned toolchain
         run: |
           version=$(awk '$1 == "rust" { print $2 }' .tool-versions)
-          rustup toolchain install "$version" --profile minimal --component rustfmt,clippy
+          rustup toolchain install "$version" --profile minimal
           rustup default "$version"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-nextest
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo nextest run --locked --no-run
       - name: Wait for the catalog
         run: |
           until [ -f "$RUNNER_TEMP/catalog_status" ]; do sleep 1; done
           exit "$(cat "$RUNNER_TEMP/catalog_status")"
       # Unlike cargo test, nextest runs the test binaries at once rather than one by one
-      - run: cargo nextest run --locked --no-fail-fast
+      - run: cargo nextest run --locked --no-fail-fast --filterset "$FILTER"
+        env:
+          FILTER: ${{ matrix.filter }}
+
+  # The one check bikebook's and this repo's rulesets require
+  test:
+    needs: [lint, tests]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: '[ "$RESULTS" = "success success" ]'
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
 
   # Apart from test, so it's a check of its own
   schema_changes:
