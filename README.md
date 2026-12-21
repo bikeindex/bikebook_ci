@@ -1,6 +1,6 @@
 # Bike Book CI
 
-The checks for [Bike Book](https://github.com/bikeindex/bikebook)'s data, and the publisher of its catalog. Bike Book's CI runs [`ci.yml`](.github/workflows/ci.yml) from this repository's `main`, so a check merged here applies to Bike Book's next run.
+The checks for [Bike Book](https://github.com/bikeindex/bikebook)'s data, and the publisher of its catalog. Bike Book's CI runs [`ci.yml`](.github/workflows/ci.yml) from this repository's `main`, so a check merged here applies to Bike Book's next run. It runs the tests [`test_binaries.yml`](.github/workflows/test_binaries.yml) builds on each push to `main` rather than compiling them, until that build finishes.
 
 This repository holds no data. Its tests read a Bike Book checkout and fail on any file that breaks what the catalog promises:
 

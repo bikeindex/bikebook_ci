@@ -10,7 +10,9 @@ permissions:
   contents: read
 
 jobs:
+  # bikebook runs this repo's main, which passed it
   lint:
+    if: github.repository == 'bikeindex/bikebook_ci'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -48,31 +50,42 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: bikeindex/bikebook_ci
-      # The catalog is the slowest step, so it downloads while the checks install and compile
+      # A tarball, as a git fetch takes four times as long
       - name: Start fetching the catalog
         env:
           REPOSITORY: ${{ github.repository == 'bikeindex/bikebook_ci' && 'bikeindex/bikebook' || github.repository }}
           REF: ${{ github.repository == 'bikeindex/bikebook_ci' && 'HEAD' || github.sha }}
         run: |
-          git init -q "$BIKEBOOK_DATA"
-          (git -C "$BIKEBOOK_DATA" fetch -q --depth 1 "https://github.com/$REPOSITORY" "$REF" \
-            && git -C "$BIKEBOOK_DATA" checkout -q FETCH_HEAD; echo $? > "$RUNNER_TEMP/catalog_status") &
+          mkdir "$BIKEBOOK_DATA"
+          (set -o pipefail; curl -fsSL "https://codeload.github.com/$REPOSITORY/tar.gz/$REF" |
+            tar xz -C "$BIKEBOOK_DATA" --strip-components 1; echo $? > "$RUNNER_TEMP/catalog_status") &
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-nextest
+      # test_binaries.yml builds them on each push to main. Until it has for the newest, and on this repo's own changes,
+      # they build here
+      - name: Download the tests built for this repo's commit
+        id: download
+        if: github.repository != 'bikeindex/bikebook_ci'
+        run: |
+          curl -fsSLo tests.tar.zst "https://github.com/bikeindex/bikebook_ci/releases/download/test-binaries/tests-$(git rev-parse HEAD).tar.zst" &&
+            echo found=true >> "$GITHUB_OUTPUT" || echo "::notice::No tests are built for this commit yet, so they build here"
       - name: Install the pinned toolchain
+        if: steps.download.outputs.found != 'true'
         run: |
           version=$(awk '$1 == "rust" { print $2 }' .tool-versions)
           rustup toolchain install "$version" --profile minimal
           rustup default "$version"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
-        with:
-          tool: cargo-nextest
-      - run: cargo nextest run --locked --no-run
+      - if: steps.download.outputs.found != 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - if: steps.download.outputs.found != 'true'
+        run: cargo nextest archive --locked --archive-file tests.tar.zst
       - name: Wait for the catalog
         run: |
           until [ -f "$RUNNER_TEMP/catalog_status" ]; do sleep 1; done
           exit "$(cat "$RUNNER_TEMP/catalog_status")"
       # Unlike cargo test, nextest runs the test binaries at once rather than one by one
-      - run: cargo nextest run --locked --no-fail-fast --filterset "$FILTER"
+      - run: cargo-nextest nextest run --archive-file tests.tar.zst --workspace-remap . --no-fail-fast --filterset "$FILTER"
         env:
           FILTER: ${{ matrix.filter }}
 
@@ -82,7 +95,7 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - run: '[ "$RESULTS" = "success success" ]'
+      - run: '! grep -qE "failure|cancelled" <<< "$RESULTS"'
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
 
@@ -93,8 +106,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: bikeindex/bikebook_ci
-      # On a pull request the commit under test is its merge commit, whose first parent is the base branch. Whole files:
-      # in a partial clone each file the check reads is a request of its own, hours for a branch that edits them all
+      # On a pull request the commit under test is its merge commit, whose first parent is the base branch. Without blobs,
+      # each file the check reads is a request of its own: fine for the representative vehicles and their components,
+      # hours for every file a branch changes
       - name: Fetch the commit under test and its parent
         id: fetch
         env:
@@ -102,7 +116,8 @@ jobs:
           REF: ${{ github.repository == 'bikeindex/bikebook_ci' && 'HEAD' || github.sha }}
         run: |
           git init -q bikebook
-          git -C bikebook fetch -q --depth 2 "https://github.com/$REPOSITORY" "$REF"
+          git -C bikebook remote add origin "https://github.com/$REPOSITORY"
+          git -C bikebook fetch -q --depth 2 --filter=blob:none origin "$REF"
       - name: Check that a schema change edits only the representative vehicles
         run: bin/check_schema_change bikebook FETCH_HEAD^ FETCH_HEAD
       # Only on a pull request: once one merges, its change is on main and in every later diff from it
