@@ -403,7 +403,9 @@ pub fn image_url(key: &str, string: &str) -> bool {
         .rsplit_once('.')
         .map(|(_, extension)| extension)
         .unwrap_or_default();
-    let image = string.starts_with("http")
+    // A year's `url` can link a catalog scan
+    let image = key != "url"
+        && string.starts_with("http")
         && [
             "jpg", "jpeg", "png", "webp", "avif", "gif", "svg", "tif", "tiff", "heic",
         ]
@@ -865,7 +867,8 @@ mod tests {
     #[test]
     fn flags_an_image_by_its_key_or_its_extension() {
         assert!(image_url("stock_photo", "https://example.com/photo"));
-        assert!(image_url("url", "https://example.com/a/b.JPG?w=200"));
-        assert!(!image_url("url", "https://example.com/law.pdf"));
+        assert!(image_url("", "https://example.com/a/b.JPG?w=200"));
+        assert!(!image_url("", "https://example.com/law.pdf"));
+        assert!(!image_url("url", "https://example.com/scan.jpg"));
     }
 }
