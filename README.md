@@ -8,7 +8,7 @@ This repository holds no data. Its tests read a Bike Book checkout and fail on a
 - **Key order:** keys in the order of the file's schema.
 - **Schemas:** valid against the schema its `schema_version` names (`schemas/<name>/v<version>.json` for an older one), with each market variant resolved over it.
 - **Catalog:** each `id` matches its path, every model's motors exist, and photos are keyed by the file's id. A market variant is checked as an overlay named by its citation key, `<id>@<market>`, and its photos are keyed by that id, alone or suffixed `-<market lower-cased>`. A reference can name a variant by its citation key, another market it states, or the suffixed id. A variant that can't carry a geometry drawing (a bike not suspended at both ends) doesn't take its file's `geometry_photo`.
-- **Images:** served from `https://bikebook.bikeindex.org/`.
+- **Images:** served from `https://bikebook.bikeindex.org/`. A year's `url` can link an image elsewhere, such as a catalog scan.
 - **Representative vehicles:** `representative_vehicles.csv` lists catalog models, alphabetically.
 - **Schema changes:** a branch that changes a schema edits no data file but the vehicles its base's `representative_vehicles.csv` lists and the components they link. On a Bike Book pull request, any change to `representative_vehicles.csv` fails too, so the list only changes by a hand merge. CI runs it as the `schema_changes` job, with [`bin/check_schema_change`](bin/check_schema_change).
 
